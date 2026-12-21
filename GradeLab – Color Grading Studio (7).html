@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>GradeLab – Color Grading Studio</title>
+<meta name="claude:search" content="GradeLab is a browser color grading studio. Load a photo or video, adjust exposure, contrast, temperature, saturation, split toning, vignette and grain with live WebGL preview, try looks like Cinematic or Teal and Orange, compare before and after, and export a graded PNG, JPG or WebM. Dark gold interface, similar to a lightweight DaVinci Resolve or Lightroom.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<style>
+:root{--bg:#0b0b0d;--pn:#141417;--tx:#eee;--mu:#8a8a92;--ac:#f5c542;--bd:#26262b;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:light){:root:not([data-theme="dark"]){--bg:#f4f4f1;--pn:#fff;--tx:#1a1a1a;--mu:#666;--ac:#b8860b;--bd:#ddd}}
+:root[data-theme="dark"]{--bg:#0b0b0d;--pn:#141417;--tx:#eee;--mu:#8a8a92;--ac:#f5c542;--bd:#26262b}
+*{box-sizing:border-box}html{color-scheme:light dark}
+body{margin:0;background:var(--bg);color:var(--tx);font:14px system-ui,-apple-system,Segoe UI,sans-serif}
+header{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--bd);flex-wrap:wrap}
+header h1{font-size:17px;margin:0;color:var(--ac);letter-spacing:.5px;margin-right:auto}
+button,.btn{background:var(--pn);color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:8px 12px;font:inherit;cursor:pointer}
+button:hover,.btn:hover{border-color:var(--ac)}button.p{background:var(--ac);color:#111;border-color:var(--ac);font-weight:600}
+main{display:grid;grid-template-columns:1fr 330px;gap:12px;padding:12px;max-width:1400px;margin:auto}
+@media(max-width:800px){main{grid-template-columns:1fr}}
+#stage{background:var(--pn);border:1px solid var(--bd);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px;align-items:center;min-height:300px}
+#wrap{position:relative;width:100%;display:flex;justify-content:center;align-items:center;min-height:260px}
+canvas{max-width:100%;max-height:68vh;border-radius:6px;display:none;background:#000}
+#ph{color:var(--mu);text-align:center;padding:40px 10px;border:2px dashed var(--bd);border-radius:10px;width:100%}
+#ph b{color:var(--ac)}
+.bar{display:flex;gap:8px;width:100%;align-items:center;flex-wrap:wrap}
+#seek{flex:1;min-width:120px;accent-color:var(--ac)}
+#st{color:var(--mu);font-size:12px;width:100%}
+#panel{background:var(--pn);border:1px solid var(--bd);border-radius:12px;padding:12px;max-height:calc(100vh - 90px);overflow-y:auto}
+@media(max-width:800px){#panel{max-height:none}}
+h3{font-size:11px;text-transform:uppercase;letter-spacing:1.5px;color:var(--ac);margin:14px 0 6px}
+h3:first-child{margin-top:0}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chips button{padding:5px 9px;font-size:12px;border-radius:99px}
+.r{display:block;margin:7px 0}.r span{display:flex;justify-content:space-between;color:var(--mu);font-size:12px}
+.r b{font-weight:500;cursor:pointer}.r i{font-style:normal;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--ac);margin:2px 0}
+.cr{display:flex;gap:12px;margin:6px 0;color:var(--mu);font-size:12px}.cr label{display:flex;gap:6px;align-items:center}
+input[type=color]{width:34px;height:24px;border:1px solid var(--bd);background:none;padding:0}
+input:not([type]),input[type=text]{background:var(--bg);color:var(--tx);border:1px solid var(--bd);border-radius:6px;padding:6px;font:inherit;font-size:12px}
+.hide{display:none!important}
+#stage{position:sticky;top:max(12px,env(safe-area-inset-top,0px));align-self:start}
+#sels{position:absolute;inset:0;pointer-events:none;z-index:2}#sels .sb{position:absolute;border:2px dashed var(--ac);box-shadow:0 0 0 1px rgba(0,0,0,.6)}
+#cv.selecting{cursor:crosshair;touch-action:none}
+button.on{border-color:var(--ac);background:rgba(245,197,66,.16);color:var(--ac)}
+#mb{font-size:12px}#mb button{padding:6px 9px;font-size:12px}#mb .mf{display:flex;align-items:center;gap:6px;color:var(--mu);flex:1;min-width:110px}#mb input[type=range]{margin:0}
+#ch,#ef{display:grid!important;grid-template-columns:repeat(4,1fr);gap:6px}
+#ep{margin-top:8px;padding:10px;border:1px solid var(--ac);border-radius:10px;background:rgba(245,197,66,.06)}
+#ep .eh{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;font-size:12px;color:var(--ac);font-weight:600}
+#ch button.ic,#ef button.ic{padding:3px;border-radius:9px;font-size:10px;display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0}
+#ch .ic canvas,#ef .ic canvas{display:block;width:100%;aspect-ratio:1;object-fit:cover;max-height:none;border-radius:6px;background:#222}
+#ch .ic span,#ef .ic span{line-height:1.1;text-align:center;min-height:2.2em;overflow-wrap:anywhere}
+.ic.on{border-color:var(--ac)!important;box-shadow:0 0 0 1px var(--ac)}
+@media(max-width:800px){main{padding-top:0}#stage{top:env(safe-area-inset-top,0px);z-index:10;padding:6px;gap:6px;min-height:0;border-radius:0 0 12px 12px;box-shadow:0 10px 0 var(--bg)}#wrap{min-height:90px}canvas{max-height:34vh}#ph{padding:16px 8px;font-size:12px}}
+#authWall{position:fixed;inset:0;z-index:999;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:18px}
+#authCard{background:var(--pn);border:1px solid var(--bd);border-radius:16px;padding:28px 22px;max-width:360px;width:100%;text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.45)}
+#authCard h2{margin:0 0 6px;color:var(--ac);font-size:22px;letter-spacing:.4px}
+#authCard p{margin:0 0 18px;color:var(--mu);font-size:13px;line-height:1.45}
+#gBtn{width:100%;display:flex;align-items:center;justify-content:center;gap:10px;padding:11px 14px;font-weight:600;border-radius:10px;background:#fff;color:#111;border:1px solid #ddd}
+#gBtn:hover{border-color:var(--ac)}
+#authErr{margin-top:12px;color:#ff6b6b;font-size:12px;line-height:1.4;min-height:16px}
+#uBar{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mu)}
+#uBar img{width:24px;height:24px;border-radius:50%;border:1px solid var(--bd)}
+#uBar button{padding:5px 9px;font-size:12px}
+#uName{max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+a.dc{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;text-decoration:none;background:#5865F2;color:#fff;border:1px solid #5865F2;border-radius:8px;padding:8px 12px;font-weight:600;font-size:12px;text-align:center}
+a.dc:hover{filter:brightness(1.08)}
+</style></head><body>
+<div id="authWall"><div id="authCard">
+<h2>🎨 GradeLab</h2>
+<p>Color Grading Studio e dhukte tomar Google account diye login koro.</p>
+<button id="gBtn"><span style="font-size:16px;font-weight:700;color:#4285F4">G</span> Continue with Google</button>
+<div id="authErr"></div>
+</div></div>
+<header><h1>🎨 GradeLab</h1>
+<label class="btn p">Open photo / video<input id="f" type="file" accept="image/*,video/*" hidden></label>
+<button id="cmp">Hold to compare</button><button id="rs">Reset</button>
+<div id="uBar" class="hide"><img id="uPic" alt=""><span id="uName"></span><button id="loBtn">Logout</button></div>
+</header>
+<main>
+<section id="stage">
+<div id="wrap"><div id="ph">Photo ba video <b>drag &amp; drop</b> koro ba upore <b>Open</b> chapo.<br>Shob kichu tomar browser ei hobe, kothao upload hoy na.</div><canvas id="cv"></canvas><div id="sels"></div></div>
+<div class="bar hide" id="vb"><button id="pl">▶</button><input id="seek" type="range" min="0" max="1000" value="0"><span id="tm">0:00</span></div>
+<div class="bar" id="mb"><button id="mt" title="Drag kore area select koro">Select area</button><button id="msh" title="Rect / Oval">Rect</button><button id="minv" title="Outside effect">Invert</button><label class="mf"><span>Soft</span><input id="mfe" type="range" min="0" max="0.4" step="0.01" value="0.08"></label><button id="mub" class="hide" title="Last area remove">Undo</button><button id="mcl" class="hide">Clear</button></div>
+<div class="bar"><button id="sp" class="p">Save PNG</button><button id="sj">Save JPG</button><button id="sv" class="hide">Export video (.webm)</button></div>
+<div id="st"></div>
+</section>
+<aside id="panel"><h3>Looks</h3><div class="chips" id="ch"></div><h3>Effects</h3><div class="chips" id="ef"></div><div id="ep" class="hide"></div><div id="sl"></div><div id="prob"></div>
+<h3>Share look (QR)</h3>
+<div class="bar"><button id="mq" class="p">Make QR for this look</button><label class="btn">Upload QR<input id="qi" type="file" accept="image/*" hidden></label></div>
+<div id="qo" class="hide"><canvas id="qc" style="display:block;width:100%;max-width:260px;margin:10px auto;border-radius:4px"></canvas>
+<div class="bar"><button id="qs">Save QR</button><button id="qk">Copy link</button></div>
+<input id="ql" readonly style="width:100%;margin-top:6px"></div>
+<label class="r"><span>App name (QR er upore ar link er jaygay dekhabe)</span></label><input id="an" style="width:100%">
+<details><summary style="color:var(--mu);font-size:12px;cursor:pointer;margin:8px 0">Advanced: own domain link</summary><input id="ab" placeholder="https://..." style="width:100%"></details>
+<label class="r"><span>Look code ba link paste koro</span></label>
+<div class="bar"><input id="ci" placeholder="look-..." style="flex:1;min-width:0"><button id="ap">Apply</button></div>
+</aside>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const C=[['ex','Exposure',-2,2,'Light'],['co','Contrast',-.6,.8,'Light'],['hi','Highlights',-.6,.6,'Light'],['sh','Shadows',-.6,.6,'Light'],['fa','Fade (matte)',0,.5,'Light'],
+['te','Temperature',-1,1,'Color'],['ti','Tint',-1,1,'Color'],['sa','Saturation',-1,1,'Color'],['vb','Vibrance',-1,1,'Color'],['hu','Hue shift',-.5,.5,'Color'],
+['st','Split tone amount',0,1,'Look'],['vg','Vignette',-1,1,'Look'],['gr','Film grain',0,1,'Look'],['sp','Sharpen',0,2,'Look'],
+['gg','Glitch amount',0,1,'Glitch PRO 🔒'],['gs','RGB split (red/cyan)',0,1,'Glitch PRO 🔒'],['gx','Dissolve to left',0,1,'Glitch PRO 🔒'],['gm','Mono base',0,1,'Glitch PRO 🔒'],['gk','Glitch pattern (seed)',0,1,'Glitch PRO 🔒'],['en','Smart enhance',0,1,'Enhance'],['cl','Clarity (detail)',0,1.5,'Enhance'],['dn','Denoise (smooth)',0,1,'Enhance']];
+const D={sc:'#1e5a78',hc:'#ffb066'};C.forEach(c=>D[c[0]]=0);
+const P={Original:{},
+Cinematic:{co:.25,sa:.1,st:.55,vg:.35,fa:.06,te:.05,sc:'#1b4d66',hc:'#e8a45c'},
+'Teal & Orange':{co:.3,sa:.2,st:.8,te:.1,vb:.2,sc:'#0f6e7a',hc:'#ff9a4d'},
+'Moody Dark':{ex:-.35,co:.35,sh:-.2,sa:-.25,vg:.5,st:.35,sc:'#14304a',hc:'#a98a5a'},
+'Vintage Film':{co:-.1,fa:.25,sa:-.2,te:.25,ti:.1,gr:.5,vg:.3,st:.4,sc:'#2f5a4a',hc:'#e9c27a'},
+'Warm Sunset':{te:.5,ex:.1,sa:.2,hi:-.1,st:.4,vg:.2,sc:'#5a2a4a',hc:'#ffb347'},
+'Cold Blue':{te:-.5,co:.15,sa:-.1,st:.4,sc:'#0b3d6e',hc:'#9fd0ff'},
+'B&W Contrast':{sa:-1,co:.45,vg:.3,gr:.35},
+'Bright Pop':{ex:.2,co:.15,sa:.3,vb:.4,sp:.5},
+'Matte Fade':{fa:.35,co:-.1,sa:-.15,hi:-.15,sh:.2},
+Cyberpunk:{co:.3,sa:.35,hu:.04,st:.9,vg:.3,sc:'#6a1bff',hc:'#00e5ff'},
+'Gaming Vivid':{co:.25,sa:.4,vb:.4,sp:.9,vg:.15,ex:.05},
+'Glitch Portrait 🔒':{gg:.75,gs:.8,gx:.9,gm:1,co:.35,sa:-.1,vg:.45,ex:-.05,te:.1,gr:.2}};
+const S={...D};
+// Modular Effect registry (notun effect add korte ekhane 1 ta object add koro)
+const EF=[
+{id:'enhance',name:'Enhance ✨',keys:['en','cl','dn','sp'],def:{en:.65,cl:.55,dn:.25,sp:.35}},
+{id:'split',name:'Split Tone',keys:['st'],colors:true,def:{st:.6}},
+{id:'vignette',name:'Vignette',keys:['vg'],def:{vg:.45}},
+{id:'grain',name:'Film Grain',keys:['gr'],def:{gr:.45}},
+{id:'sharpen',name:'Sharpen',keys:['sp'],def:{sp:.9}},
+{id:'fade',name:'Matte Fade',keys:['fa','co'],def:{fa:.28,co:-.08}},
+{id:'mono',name:'B&W Mono',keys:['sa','co'],def:{sa:-1,co:.25}},
+{id:'glitch',name:'Glitch PRO 🔒',keys:['gg','gs','gx','gm','gk'],def:{gg:.75,gs:.8,gx:.9,gm:1,gk:0}}
+];
+const Cmap=Object.fromEntries(C.map(c=>[c[0],c]));
+let curEf=null,efSnap=null;
+function slRow(k){const[,l,mn,mx]=Cmap[k];return`<label class="r"><span><b data-r="${k}" title="Double click = reset">${l}</b><i id="v${k}">${(+S[k]).toFixed(2)}</i></span><input type="range" data-k="${k}" id="s${k}" min="${mn}" max="${mx}" step=".01" value="${S[k]}"></label>`}
+// UI: Looks, Effect boxes, Light & Color sliders, PRO unlock
+let h='',g='';
+C.filter(c=>c[4]=='Light'||c[4]=='Color').forEach(([k,, , ,gp])=>{if(gp!=g){g=gp;h+=`<h3>${g}</h3>`}h+=slRow(k)});
+$('sl').innerHTML=h;
+const DISCORD_URL='https://discord.gg/tWSq95wZgk';
+$('prob').innerHTML=`<div class="cr" style="flex-wrap:wrap;margin-top:12px"><span id="pro" style="width:100%"></span><input id="uc" placeholder="Unlock code" style="flex:1;min-width:0"><button id="ub">Unlock</button><a id="buyPro" class="dc" href="${DISCORD_URL}" target="_blank" rel="noopener noreferrer">Buy PRO on Discord (Open Ticket)</a></div>`;
+$('ch').innerHTML=Object.keys(P).map(n=>`<button class="ic" data-p="${n}"><canvas data-n="${n}" width="96" height="96"></canvas><span>${n}</span></button>`).join('');
+$('ef').innerHTML=EF.map(e=>`<button class="ic" data-ef="${e.id}"><canvas data-e="${e.id}" width="96" height="96"></canvas><span>${e.name}</span></button>`).join('');
+let dirty=1;
+function sync(){C.forEach(([k])=>{const el=$('s'+k),vl=$('v'+k);if(el)el.value=S[k];if(vl)vl.textContent=(+S[k]).toFixed(2)});if($('csc'))$('csc').value=S.sc;if($('chc'))$('chc').value=S.hc;dirty=1}
+function setS(o){Object.assign(S,D,o);sync()}
+function closeEf(revert){if(revert&&efSnap){Object.assign(S,efSnap)}curEf=null;efSnap=null;$('ep').classList.add('hide');$('ep').innerHTML='';document.querySelectorAll('#ef .ic').forEach(b=>b.classList.remove('on'));sync()}
+function openEf(id){const ef=EF.find(x=>x.id==id);if(!ef)return;
+if(curEf===id){closeEf(true);return}
+if(efSnap){Object.assign(S,efSnap)}
+efSnap={...S};curEf=id;
+Object.assign(S,ef.def);
+document.querySelectorAll('#ef .ic').forEach(b=>b.classList.toggle('on',b.dataset.ef===id));
+let eh=`<div class="eh"><span>${ef.name}</span><span style="color:var(--mu);font-weight:400">${masks.length?masks.length+' area':'Full'}</span></div>`;
+ef.keys.forEach(k=>{eh+=slRow(k)});
+if(ef.colors)eh+=`<div class="cr"><label>Shadow <input type="color" data-k="sc" id="csc" value="${S.sc}"></label><label>Highlight <input type="color" data-k="hc" id="chc" value="${S.hc}"></label></div>`;
+eh+=`<div class="bar" style="margin-top:8px"><button id="eap" class="p" style="flex:1">Apply</button><button id="ecl">Cancel</button></div>`;
+if(id==='glitch'&&!PRO)eh+=`<div style="margin-top:8px"><a class="dc" href="${DISCORD_URL}" target="_blank" rel="noopener noreferrer">🔒 Buy PRO on Discord (Ticket)</a></div>`;
+$('ep').innerHTML=eh;$('ep').classList.remove('hide');sync();
+$('ecl').onclick=()=>{closeEf(true);stat('Effect cancelled')};
+$('eap').onclick=()=>applyEfPermanent(ef)}
+function applyEfPermanent(ef){if(!src){stat('Age photo ba video open koro');return}
+if(locked()){stat('🔒 Glitch PRO effect: apply korte unlock code lagbe');return}
+if(vid){closeEf(false);stat(ef.name+' video te live applied ✔ (Export WebM e thakbe)');return}
+cmp=false;draw(0);
+const tmp=document.createElement('canvas');tmp.width=cv.width;tmp.height=cv.height;
+tmp.getContext('2d').drawImage(cv,0,0);
+src=tmp;gl.bindTexture(gl.TEXTURE_2D,tx);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,tmp);
+masks.length=0;draft=null;selMode=false;maskUI();
+curEf=null;efSnap=null;$('ep').classList.add('hide');$('ep').innerHTML='';
+document.querySelectorAll('#ef .ic').forEach(b=>b.classList.remove('on'));
+setS({});thumbs();stat(ef.name+' permanently applied ✔')}
+$('panel').addEventListener('input',e=>{const k=e.target.dataset.k;if(!k)return;S[k]=e.target.type=='color'?e.target.value:+e.target.value;if($('v'+k))$('v'+k).textContent=(+S[k]).toFixed(2);dirty=1});
+$('panel').addEventListener('click',e=>{const t=e.target.closest('[data-p]');if(t){closeEf(false);setS(P[t.dataset.p]);document.querySelectorAll('#ch .ic').forEach(b=>b.classList.toggle('on',b==t));return}
+const fe=e.target.closest('[data-ef]');if(fe){openEf(fe.dataset.ef)}});
+$('panel').addEventListener('dblclick',e=>{const k=e.target.dataset.r;if(k){S[k]=0;sync()}});
+$('rs').onclick=()=>setS({});
+// WebGL
+const cv=$('cv'),gl=cv.getContext('webgl',{preserveDrawingBuffer:true});
+const VS='attribute vec2 p;varying vec2 v;void main(){v=p*.5+.5;gl_Position=vec4(p,0,1);}';
+const FS=`precision highp float;varying vec2 v;uniform sampler2D t;uniform vec2 px;
+uniform float ex,co,hi,sh,fa,te,ti,sa,vb,hu,st,vg,gr,sp,tm,gg,gs,gx,gm,gk,en,cl,dn,mf,mi,ms[8];uniform int mc;uniform vec3 sc,hc;uniform vec4 mr[8];
+float h1(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+void main(){vec3 W=vec3(.2126,.7152,.0722);vec3 orig=texture2D(t,v).rgb;vec2 u=v;
+float gz=gg*mix(1.,1.-smoothstep(.15,.75,v.x+(h1(vec2(floor(v.y*40.),1.))-.5)*.3),gx);
+float tq=floor(tm*8.)+floor(gk*97.);
+float row=floor(v.y*(30.+gg*60.));float rr=h1(vec2(row,tq));
+u.x+=(h1(vec2(row,tq+7.))-.5)*.25*step(.55,rr)*gz;
+float r2=h1(vec2(floor(v.y*160.),tq+3.));u.x+=(r2-.5)*.06*step(.8,r2)*gz;
+vec2 cl=floor(v*vec2(24.,40.));float cb=step(.93,h1(cl+tq))*gz;u+=(vec2(h1(cl),h1(cl+9.))-.5)*.08*cb;
+u=clamp(u,0.,1.);float s2=gs*.03*(gz+.15*gg);
+vec3 c=vec3(texture2D(t,u+vec2(s2,0.)).r,texture2D(t,u).g,texture2D(t,u-vec2(s2,0.)).b);
+c*=1.-step(.7,h1(vec2(row,tq+11.)))*gz*.6;c.r+=step(.93,rr)*gz*.4;c.b+=step(.96,h1(vec2(row,tq+5.)))*gz*.35;
+c=mix(c,vec3(dot(c,W))*vec3(1.1,.98,.88),gm*(1.-clamp(gz*1.5,0.,1.)));
+if(dn>.001){vec3 sm=c;float ws=1.;float sig=.06+(1.-dn)*.04;for(int xi=-1;xi<=1;xi++){for(int yi=-1;yi<=1;yi++){if(xi==0&&yi==0)continue;vec3 s2c=texture2D(t,clamp(u+vec2(float(xi),float(yi))*px*1.5,0.,1.)).rgb;float w=exp(-dot(s2c-c,s2c-c)/(sig*sig));sm+=s2c*w;ws+=w;}}c=mix(c,sm/ws,dn*.85);}
+if(cl>.001){vec3 wb=(texture2D(t,clamp(u+vec2(px.x*3.,0.),0.,1.)).rgb+texture2D(t,clamp(u-vec2(px.x*3.,0.),0.,1.)).rgb+texture2D(t,clamp(u+vec2(0.,px.y*3.),0.,1.)).rgb+texture2D(t,clamp(u-vec2(0.,px.y*3.),0.,1.)).rgb)*.25;c+=(c-wb)*cl*.85;}
+if(en>.001){float el=dot(c,W);c+=en*.14*(1.-smoothstep(0.,.55,el));c-=en*.06*smoothstep(.7,1.,el);c=(c-.5)*(1.+en*.14)+.5;float emx=max(c.r,max(c.g,c.b)),emn=min(c.r,min(c.g,c.b));c=mix(vec3(dot(c,W)),c,1.+en*.25*(1.-(emx-emn)));}
+vec3 b=(texture2D(t,u+vec2(px.x,0.)).rgb+texture2D(t,u-vec2(px.x,0.)).rgb+texture2D(t,u+vec2(0.,px.y)).rgb+texture2D(t,u-vec2(0.,px.y)).rgb)*.25;
+c+=(c-b)*sp;c*=pow(2.,ex);
+c.r*=1.+te*.3;c.b*=1.-te*.3;c.g*=1.-ti*.25;c.r*=1.+ti*.08;c.b*=1.+ti*.08;
+float l=dot(c,W);c+=sh*.4*(1.-smoothstep(0.,.55,l));c+=hi*.4*smoothstep(.45,1.,l);
+c=(c-.5)*(1.+co)+.5;
+l=dot(c,W);c=mix(vec3(l),c,1.+sa);
+float mx=max(c.r,max(c.g,c.b)),mn=min(c.r,min(c.g,c.b));c=mix(vec3(dot(c,W)),c,1.+vb*(1.-(mx-mn)));
+float a=hu*6.2832;vec3 k=vec3(.57735);c=c*cos(a)+cross(k,c)*sin(a)+k*dot(k,c)*(1.-cos(a));
+l=clamp(dot(c,W),0.,1.);c+=(sc-.5)*st*(1.-smoothstep(0.,.6,l))+(hc-.5)*st*smoothstep(.4,1.,l);
+c=c*(1.-fa*.6)+fa*.12;
+c*=1.-vg*smoothstep(.3,.95,distance(v,vec2(.5)));
+c+=(fract(sin(dot(v*(1.+tm),vec2(12.9898,78.233)))*43758.5453)-.5)*gr*.3;
+if(mc>0){float m=0.;float fe=max(mf,.003);for(int i=0;i<8;i++){if(i>=mc)break;vec4 b=mr[i];vec2 ctr=(b.xy+b.zw)*.5;vec2 hf=max((b.zw-b.xy)*.5,vec2(.001));vec2 dv=(v-ctr)/hf;float mi2=ms[i]>.5?1.-smoothstep(1.-fe,1.+fe*.5,length(dv)):1.-smoothstep(1.-fe,1.+fe*.5,max(abs(dv.x),abs(dv.y)));m=max(m,mi2);}if(mi>.5)m=1.-m;c=mix(orig,c,m);}
+gl_FragColor=vec4(clamp(c,0.,1.),1.);}`;
+function sh(t,s){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);return o}
+const pg=gl.createProgram();gl.attachShader(pg,sh(gl.VERTEX_SHADER,VS));gl.attachShader(pg,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(pg);gl.useProgram(pg);
+gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+const ap=gl.getAttribLocation(pg,'p');gl.enableVertexAttribArray(ap);gl.vertexAttribPointer(ap,2,gl.FLOAT,false,0,0);
+const U={};['px','tm','sc','hc','mc','mf','mi',...C.map(c=>c[0])].forEach(n=>U[n]=gl.getUniformLocation(pg,n));U.mr=gl.getUniformLocation(pg,'mr[0]');U.ms=gl.getUniformLocation(pg,'ms[0]');
+const tx=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tx);
+[gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T].forEach(p=>gl.texParameteri(gl.TEXTURE_2D,p,gl.CLAMP_TO_EDGE));
+[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER].forEach(p=>gl.texParameteri(gl.TEXTURE_2D,p,gl.LINEAR));
+gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
+const rgb=x=>[1,3,5].map(i=>parseInt(x.substr(i,2),16)/255);
+let src=null,vid=null,cmp=false,inThumbs=false,selMode=false,dragPt=null,draft=null;const MAX_M=8,masks=[],M={fe:.08,inv:false,oval:false},mrArr=new Float32Array(MAX_M*4),msArr=new Float32Array(MAX_M);
+function draw(n){if(!src)return;if(vid&&vid.readyState>=2)gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,vid);
+C.forEach(([k])=>gl.uniform1f(U[k],n?0:S[k]));
+gl.uniform3fv(U.sc,rgb(S.sc));gl.uniform3fv(U.hc,rgb(S.hc));
+gl.uniform2f(U.px,1/cv.width,1/cv.height);gl.uniform1f(U.tm,vid?(performance.now()%1000)/1000:.37);
+const allM=(!n&&!inThumbs)?(draft?[...masks,draft]:masks):[];const cnt=Math.min(allM.length,MAX_M);
+for(let i=0;i<cnt;i++){const b=allM[i];mrArr[i*4]=b.x0;mrArr[i*4+1]=b.y0;mrArr[i*4+2]=b.x1;mrArr[i*4+3]=b.y1;msArr[i]=b.oval?1:0}
+gl.uniform1i(U.mc,cnt);gl.uniform4fv(U.mr,mrArr);gl.uniform1fv(U.ms,msArr);gl.uniform1f(U.mf,M.fe);gl.uniform1f(U.mi,M.inv?1:0);
+gl.viewport(0,0,cv.width,cv.height);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);dirty=0}
+(function loop(){if(vid||dirty)draw(cmp);requestAnimationFrame(loop)})();
+// Load
+const stat=t=>$('st').textContent=t||'';
+function ready(w,h){cv.width=w;cv.height=h;cv.style.display='block';$('ph').classList.add('hide');dirty=1;thumbs();stat(w+' × '+h)}
+function load(f){if(!f)return;if(vid){vid.pause();vid=null}
+const u=URL.createObjectURL(f);
+if(f.type.startsWith('video')){const v=document.createElement('video');v.src=u;v.playsInline=true;v.loop=false;v.crossOrigin='anonymous';
+v.onloadeddata=()=>{vid=v;src=v;gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,v);ready(v.videoWidth,v.videoHeight);$('vb').classList.remove('hide');$('sv').classList.remove('hide');$('sp').textContent='Save frame PNG';$('sj').textContent='Save frame JPG'};
+v.ontimeupdate=()=>{$('seek').value=v.currentTime/v.duration*1000;$('tm').textContent=fmt(v.currentTime)+' / '+fmt(v.duration)};
+v.onplay=()=>$('pl').textContent='⏸';v.onpause=()=>$('pl').textContent='▶';
+}else if(f.type.startsWith('image')){const i=new Image();i.onload=()=>{src=i;vid=null;gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,i);ready(i.naturalWidth,i.naturalHeight);$('vb').classList.add('hide');$('sv').classList.add('hide');$('sp').textContent='Save PNG';$('sj').textContent='Save JPG'};i.src=u}}
+const fmt=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+$('f').onchange=e=>load(e.target.files[0]);
+['dragover','drop'].forEach(n=>document.addEventListener(n,e=>{e.preventDefault();if(n=='drop')load(e.dataTransfer.files[0])}));
+$('pl').onclick=()=>vid&&(vid.paused?vid.play():vid.pause());
+$('seek').oninput=e=>{if(vid)vid.currentTime=e.target.value/1000*vid.duration};
+// Compare
+const cm=$('cmp');cm.onpointerdown=()=>{cmp=true;dirty=1};['pointerup','pointerleave'].forEach(n=>cm.addEventListener(n,()=>{cmp=false;dirty=1}));
+addEventListener('keydown',e=>{if(e.key=='\\'){cmp=true;dirty=1}});addEventListener('keyup',e=>{if(e.key=='\\'){cmp=false;dirty=1}});
+// Multi-area selective drag mask (max 8)
+const selsEl=$('sels');
+function updateSelBox(){if(!src||(!selMode&&!draft)){selsEl.innerHTML='';return}
+const cr=cv.getBoundingClientRect(),wr=$('wrap').getBoundingClientRect(),ox=cr.left-wr.left,oy=cr.top-wr.top;
+const list=draft?[...masks,draft]:masks;
+selsEl.innerHTML=list.map(b=>`<div class="sb" style="left:${ox+b.x0*cr.width}px;top:${oy+(1-b.y1)*cr.height}px;width:${(b.x1-b.x0)*cr.width}px;height:${(b.y1-b.y0)*cr.height}px;border-radius:${b.oval?'50%':'0'}"></div>`).join('')}
+function maskUI(){$('mt').classList.toggle('on',selMode);$('mt').textContent=masks.length?`Select area (${masks.length})`:'Select area';
+cv.classList.toggle('selecting',selMode);$('msh').textContent=M.oval?'Oval':'Rect';$('msh').classList.toggle('on',M.oval);
+$('minv').classList.toggle('on',M.inv);$('mub').classList.toggle('hide',!masks.length);$('mcl').classList.toggle('hide',!masks.length);updateSelBox()}
+function ptToUV(e){const r=cv.getBoundingClientRect(),cl=v=>Math.max(0,Math.min(1,v));
+return[cl((e.clientX-r.left)/r.width),cl(1-(e.clientY-r.top)/r.height)]}
+cv.addEventListener('pointerdown',e=>{if(!selMode||!src)return;if(masks.length>=MAX_M){stat('Max '+MAX_M+' ta area select kora jabe');return}
+e.preventDefault();cv.setPointerCapture(e.pointerId);dragPt=ptToUV(e);
+draft={x0:dragPt[0],y0:dragPt[1],x1:dragPt[0],y1:dragPt[1],oval:M.oval};updateSelBox()});
+cv.addEventListener('pointermove',e=>{if(!dragPt||!draft)return;e.preventDefault();const p=ptToUV(e);
+draft.x0=Math.min(dragPt[0],p[0]);draft.x1=Math.max(dragPt[0],p[0]);draft.y0=Math.min(dragPt[1],p[1]);draft.y1=Math.max(dragPt[1],p[1]);
+dirty=1;updateSelBox()});
+function endDrag(){if(!dragPt)return;const d=draft;dragPt=null;draft=null;
+if(d&&(d.x1-d.x0>.015&&d.y1-d.y0>.015)){masks.push(d);stat(masks.length+' ta area selected ✔ (aro drag kore add koro)')}
+else stat('Ektu boro kore drag koro');dirty=1;maskUI()}
+cv.addEventListener('pointerup',endDrag);cv.addEventListener('pointercancel',endDrag);
+$('mt').onclick=()=>{if(!src){stat('Age photo ba video open koro');return}selMode=!selMode;maskUI();stat(selMode?'Photo er upor drag kore ekta ba ekadhik area select koro':'')};
+$('msh').onclick=()=>{M.oval=!M.oval;maskUI()};
+$('minv').onclick=()=>{M.inv=!M.inv;dirty=1;maskUI()};
+$('mfe').oninput=e=>{M.fe=+e.target.value;dirty=1};
+$('mub').onclick=()=>{masks.pop();dirty=1;maskUI();stat(masks.length?masks.length+' ta area ache':'Full photo mode')};
+$('mcl').onclick=()=>{masks.length=0;draft=null;selMode=false;dirty=1;maskUI();stat('Full photo mode')};
+addEventListener('resize',updateSelBox);maskUI();
+// Export
+let DLC=null;try{window.claude&&claude.use('downloads').then(d=>DLC=d).catch(()=>{})}catch(e){}
+async function dl(b,n){if(!b){stat('Save problem: file create hoyni');return}
+if(DLC){try{await DLC.save({filename:n,data:b});stat('Saved: '+n);return}catch(e){if(e&&e.code=='declined')return;stat('Save problem: '+((e&&e.message)||e));return}}
+try{const u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=n;a.style.display='none';document.body.appendChild(a);a.click();setTimeout(()=>{a.remove();URL.revokeObjectURL(u)},1000);stat('Saved: '+n)}catch(e){stat('Save problem: '+((e&&e.message)||e))}}
+function img(type,n){if(!src)return;if(locked()){stat('🔒 Glitch PRO effect: export korte unlock code lagbe');return}cmp=false;draw(0);cv.toBlob(b=>dl(b,n),type,.95)}
+$('sp').onclick=()=>img('image/png','graded.png');$('sj').onclick=()=>img('image/jpeg','graded.jpg');
+$('sv').onclick=async()=>{if(!vid)return;if(locked()){stat('🔒 Glitch PRO effect: export korte unlock code lagbe');return}if(!cv.captureStream||!window.MediaRecorder){stat('Ei browser e video export hoy na. Chrome/Edge use koro.');return}
+cmp=false;const s=cv.captureStream(30);vid.currentTime=0;await vid.play();
+try{vid.captureStream().getAudioTracks().forEach(t=>s.addTrack(t))}catch(e){}
+const mt=['video/webm;codecs=vp9,opus','video/webm'].find(m=>MediaRecorder.isTypeSupported(m));
+const r=new MediaRecorder(s,{mimeType:mt,videoBitsPerSecond:12e6}),ch=[];
+r.ondataavailable=e=>ch.push(e.data);r.onstop=()=>{dl(new Blob(ch,{type:'video/webm'}),'graded.webm');stat('Export done ✔')};
+vid.addEventListener('ended',()=>r.stop(),{once:true});r.start();stat('Recording realtime… tab chere jeyo na')};
+function thumbs(){if(!src)return;inThumbs=true;const keep={...S},ow=cv.width,oh=cv.height,tw=96,th=Math.max(1,Math.round(96*oh/ow));
+document.querySelectorAll('#ch canvas').forEach(c=>{Object.assign(S,D,P[c.dataset.n]);cv.width=tw;cv.height=th;draw(0);c.width=tw;c.height=th;c.getContext('2d').drawImage(cv,0,0)});
+document.querySelectorAll('#ef canvas').forEach(c=>{const ef=EF.find(x=>x.id==c.dataset.e);if(!ef)return;Object.assign(S,D,ef.def);cv.width=tw;cv.height=th;draw(0);c.width=tw;c.height=th;c.getContext('2d').drawImage(cv,0,0)});
+inThumbs=false;cv.width=ow;cv.height=oh;Object.assign(S,keep);dirty=1}
+// Firebase Auth + One-Time 1-Month PRO Key System
+const firebaseConfig={
+  apiKey:"AIzaSyBuPBDTc1RYpUHBS92MSkgZ-UO2Vw5jkIg",
+  authDomain:"photoedut-51952.firebaseapp.com",
+  projectId:"photoedut-51952",
+  storageBucket:"photoedut-51952.firebasestorage.app",
+  messagingSenderId:"1090369812491",
+  appId:"1:1090369812491:web:1a2de157b17ffca13eaf0e",
+  measurementId:"G-F0JEXGEXE8"
+};
+let fbApp=null,auth=null,db=null,curUser=null,proUntilMs=0,PRO=false;
+try{
+  if(window.firebase){
+    fbApp=firebase.initializeApp(firebaseConfig);
+    auth=firebase.auth();
+    db=firebase.firestore();
+  }
+}catch(e){$('authErr').textContent='Firebase load hoyni: '+(e.message||e)}
+function locked(){return !PRO&&(S.gg>0||S.gs>0||S.gm>0)}
+function pro(){
+  const now=Date.now();
+  if(proUntilMs>now){PRO=true;const dLeft=Math.max(1,Math.ceil((proUntilMs-now)/86400000));
+    const dt=new Date(proUntilMs).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});
+    $('pro').textContent='✅ PRO unlocked (Expiry: '+dt+' · '+dLeft+' din baki)';
+  }else{PRO=false;
+    $('pro').textContent='🔒 PRO locked: preview free, export/apply korte 1-month key lagbe';
+  }
+  $('uc').classList.toggle('hide',PRO);
+  $('ub').classList.toggle('hide',PRO);
+  if($('buyPro'))$('buyPro').classList.toggle('hide',PRO);
+  if(PRO)$('uc').value='';
+}
+async function loadUserPro(u){
+  proUntilMs=0;
+  if(!db||!u){pro();return}
+  try{
+    const snap=await db.collection('users').doc(u.uid).get();
+    if(snap.exists){const d=snap.data();if(d.proUntil&&typeof d.proUntil.toMillis==='function')proUntilMs=d.proUntil.toMillis()}
+  }catch(e){stat('PRO status check problem: '+(e.message||e))}
+  pro();
+}
+if(auth){
+  auth.onAuthStateChanged(async u=>{
+    curUser=u;
+    if(u){
+      $('authWall').classList.add('hide');
+      $('uBar').classList.remove('hide');
+      $('uName').textContent=u.displayName||u.email||'User';
+      if(u.photoURL){$('uPic').src=u.photoURL;$('uPic').style.display='block'}else{$('uPic').style.display='none'}
+      await loadUserPro(u);
+    }else{
+      proUntilMs=0;PRO=false;pro();
+      $('authWall').classList.remove('hide');
+      $('uBar').classList.add('hide');
+    }
+  });
+}else{$('authErr').textContent='Internet check koro (Firebase SDK load hoyni).'}
+$('gBtn').onclick=async()=>{
+  if(!auth){$('authErr').textContent='Firebase ready na.';return}
+  $('authErr').textContent='';
+  const provider=new firebase.auth.GoogleAuthProvider();
+  try{await auth.signInWithPopup(provider)}
+  catch(e){
+    if(e&&e.code==='auth/popup-blocked'){try{await auth.signInWithRedirect(provider);return}catch(e2){e=e2}}
+    let msg=(e&&e.message)||String(e);
+    if(e&&e.code==='auth/unauthorized-domain')msg='Ei domain Firebase Authorized Domains e add kora nai (Authentication → Settings → Authorized domains).';
+    $('authErr').textContent='Login hoyni: '+msg;
+  }
+};
+$('loBtn').onclick=async()=>{if(auth){await auth.signOut();stat('Logged out')}};
+$('ub').onclick=async()=>{
+  if(!curUser){stat('Age Google diye login koro');return}
+  const code=$('uc').value.trim().toUpperCase();
+  if(!code){stat('Key likho');return}
+  if(!db){stat('Database ready na');return}
+  $('ub').disabled=true;stat('Key check hocche…');
+  try{
+    const kRef=db.collection('keys').doc(code);
+    const uRef=db.collection('users').doc(curUser.uid);
+    const out=await db.runTransaction(async tx=>{
+      const kSnap=await tx.get(kRef);
+      if(!kSnap.exists)throw new Error('Code thik nai (Key paoa jayni)');
+      const kd=kSnap.data();
+      if(kd.used===true)throw new Error('Ei key ta agei use hoye geche!');
+      const days=Number(kd.days)||30;
+      // 2 min buffer so minor client clock drift doesn't trigger rule mismatch
+      const untilMs=Date.now()+days*86400000-120000;
+      const untilTs=firebase.firestore.Timestamp.fromMillis(untilMs);
+      tx.update(kRef,{used:true,usedBy:curUser.uid,days:kd.days,usedEmail:curUser.email||'',usedAt:firebase.firestore.FieldValue.serverTimestamp()});
+      tx.set(uRef,{email:curUser.email||'',name:curUser.displayName||'',lastKey:code,proUntil:untilTs},{merge:true});
+      return{untilMs,days};
+    });
+    proUntilMs=out.untilMs;pro();
+    stat('PRO unlocked ✔ ('+out.days+' din er jonno)');
+  }catch(e){
+    stat((e&&e.message)||'Unlock check hoyni');
+  }finally{$('ub').disabled=false}
+};
+pro();
+// Share look: settings hash e encode hoy (plain #look-xxxx), QR e app link + hash thake
+const DB='https://ramimraz122.github.io/GradeLab-testgg/';let base=DB;try{base=localStorage.getItem('gl_base')||DB}catch(e){}
+$('ab').value=base==DB?'':base;$('ab').onchange=e=>{base=e.target.value.trim()||DB;try{localStorage.setItem('gl_base',base==DB?'':base)}catch(x){}};
+let nm='GradeLab',lastU='';try{nm=localStorage.getItem('gl_name')||nm}catch(e){}
+$('an').value=nm;$('an').oninput=e=>{nm=e.target.value.trim()||'GradeLab';try{localStorage.setItem('gl_name',nm)}catch(x){}};
+const q36=([k,,mn,mx])=>Math.round((S[k]-mn)/(mx-mn)*1000).toString(36).padStart(2,'0');
+function enc(){return 'look-'+C.slice(0,14).map(q36).join('')+S.sc.slice(1)+S.hc.slice(1)+C.slice(14,19).map(q36).join('')}
+function dec(s){const mt=(String(s).toLowerCase().match(/look-[0-9a-z]{40}(?:[0-9a-z]{10})?/)||[])[0];if(!mt)return 0;s=mt;let i=5,o={};
+const rd=([k,,mn,mx])=>{o[k]=+Math.min(mx,mn+parseInt(s.substr(i,2),36)/1000*(mx-mn)).toFixed(2);i+=2};
+C.slice(0,14).forEach(rd);o.sc='#'+s.substr(i,6);o.hc='#'+s.substr(i+6,6);i+=12;if(s.length>=55)C.slice(14,19).forEach(rd);return o}
+function applyCode(s){const o=dec(s);if(!o){stat('Code thik nai');return}
+if(!/^#[0-9a-f]{6}$/.test(o.sc))o.sc=D.sc;if(!/^#[0-9a-f]{6}$/.test(o.hc))o.hc=D.hc;setS(o);stat('Look applied ✔')}
+$('mq').onclick=()=>{const u=base.split('#')[0]+'#'+enc();lastU=u;$('ql').value=nm+' · '+enc();$('qo').classList.remove('hide');
+if(!window.qrcode){stat('QR library load hoyni, link copy kore use koro');return}
+const q=qrcode(0,'M');q.addData(u);q.make();const n=q.getModuleCount(),m=8,p=4,z=(n+2*p)*m,c=$('qc'),T=64;c.width=z;c.height=z+T;
+const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,z,z+T);x.fillStyle='#111';x.textAlign='center';x.font='bold 34px system-ui,sans-serif';x.fillText(nm,z/2,42);
+for(let r=0;r<n;r++)for(let k=0;k<n;k++)if(q.isDark(r,k))x.fillRect((k+p)*m,(r+p)*m+T,m,m)};
+function qrFile(f){if(!f)return;const i=new Image();i.onload=()=>{const s=Math.min(1,1200/Math.max(i.width,i.height)),w=Math.round(i.width*s),h=Math.round(i.height*s),c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,w,h);x.drawImage(i,0,0,w,h);const d=x.getImageData(0,0,w,h),r=window.jsQR&&jsQR(d.data,w,h);if(!r){stat('QR read hoyni. Clear QR image dao');return}applyCode(r.data)};i.src=URL.createObjectURL(f)}
+$('qi').onchange=e=>{qrFile(e.target.files[0]);e.target.value=''};
+$('qs').onclick=()=>$('qc').toBlob(b=>dl(b,'look-qr.png'));
+$('qk').onclick=async()=>{try{await navigator.clipboard.writeText(lastU);stat('Link copied')}catch(e){$('ql').select();stat('Manually copy koro')}};
+$('ap').onclick=()=>applyCode($('ci').value);
+let lastH='';function hs(){const h=location.hash.slice(1);if(h&&h!=lastH&&dec(h)){lastH=h;applyCode(h)}}
+addEventListener('hashchange',hs);sync();hs();let tries=0;const pt=setInterval(()=>{hs();if(++tries>20)clearInterval(pt)},500);
+</script></body></html>
